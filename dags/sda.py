@@ -582,23 +582,31 @@ def standardize_status_izin(val):
 
 
 def standardize_status_mutu(val):
-    """Standardisasi status mutu air. Default: Memenuhi Baku Mutu (conservative)."""
+    """Standardisasi status mutu air ke 4 kategori baku (PP 22/2021).
+    Mapping dari nilai lama ke 4 kategori standar:
+    - Memenuhi Baku Mutu: 0 parameter melanggar
+    - Cemar Ringan: 1 parameter melanggar
+    - Cemar Sedang: 2 parameter melanggar
+    - Cemar Berat: 3-4 parameter melanggar
+    """
     if not val:
         return "Memenuhi Baku Mutu"
     v = str(val).strip().upper()
-    if v in ("BAIK", "GOOD"):
-        return "Baik"
-    if v in ("SEDANG", "MODERATE"):
-        return "Sedang"
-    if v in ("BURUK", "BAD", "POOR"):
-        return "Buruk"
+    # Already in 4 standard categories
     if v in ("MEMENUHI BAKU MUTU", "MBM"):
         return "Memenuhi Baku Mutu"
     if v in ("CEMAR RINGAN", "RINGAN"):
         return "Cemar Ringan"
-    if v in ("CEMAR SEDANG", "SEDANG"):
+    if v in ("CEMAR SEDANG",):
         return "Cemar Sedang"
     if v in ("CEMAR BERAT", "BERAT"):
+        return "Cemar Berat"
+    # Legacy mapping from old 3-category system
+    if v in ("BAIK", "GOOD"):
+        return "Memenuhi Baku Mutu"
+    if v in ("SEDANG", "MODERATE"):
+        return "Cemar Ringan"
+    if v in ("BURUK", "BAD", "POOR"):
         return "Cemar Berat"
     return "Memenuhi Baku Mutu"
 

@@ -117,36 +117,59 @@ def get_mysql_hook():
     return MySqlHook(mysql_conn_id=MYSQL_CONN_ID)
 
 
-def execute_sql(statements, params=None):
+def execute_sql(statements, params=None, max_retries=3, base_delay=1.0):
     """
     Menjalankan sekumpulan SQL dalam satu koneksi.
     statements: list of SQL strings
     params: optional list of parameter tuples for parameterized queries (same length as statements)
+    max_retries: max retry attempts for deadlock (1213)
+    base_delay: initial delay in seconds for exponential backoff
     """
-    hook = get_mysql_hook()
-    conn = hook.get_conn()
-    cursor = conn.cursor()
+    import time
+    import MySQLdb
 
-    try:
-        cursor.execute("SET SESSION sql_require_primary_key = 0")
-        for i, statement in enumerate(statements):
-            if statement.strip():
-                logging.info(f"Executing SQL statement {i+1}/{len(statements)}: {statement[:100]}...")
-                if params and i < len(params) and params[i] is not None:
-                    cursor.execute(statement, params[i])
-                else:
-                    cursor.execute(statement)
+    for attempt in range(max_retries):
+        hook = get_mysql_hook()
+        conn = hook.get_conn()
+        cursor = conn.cursor()
 
-        conn.commit()
+        try:
+            cursor.execute("SET SESSION sql_require_primary_key = 0")
+            for i, statement in enumerate(statements):
+                if statement.strip():
+                    logging.info(f"Executing SQL statement {i+1}/{len(statements)}: {statement[:100]}...")
+                    if params and i < len(params) and params[i] is not None:
+                        cursor.execute(statement, params[i])
+                    else:
+                        cursor.execute(statement)
 
-    except Exception as e:
-        conn.rollback()
-        logging.error(f"Failed at statement {i+1}: {statement[:500]}")
-        raise
+            conn.commit()
+            return  # success
 
-    finally:
-        cursor.close()
-        conn.close()
+        except MySQLdb.OperationalError as e:
+            conn.rollback()
+            error_code = e.args[0] if e.args else 0
+            if error_code == 1213 and attempt < max_retries - 1:  # Deadlock
+                delay = base_delay * (2 ** attempt)
+                logging.warning(f"Deadlock detected (attempt {attempt + 1}/{max_retries}), retrying in {delay}s...")
+                time.sleep(delay)
+                cursor.close()
+                conn.close()
+                continue
+            logging.error(f"Failed at statement {i+1}: {statement[:500]}")
+            raise
+
+        except Exception as e:
+            conn.rollback()
+            logging.error(f"Failed at statement {i+1}: {statement[:500]}")
+            raise
+
+        finally:
+            try:
+                cursor.close()
+                conn.close()
+            except Exception:
+                pass
 
 
 # ============================================================
