@@ -1998,7 +1998,7 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
 
             # ---------------------------------------------
             # DIM KETERSEDIAAN FASILITAS (target rasio penduduk, statis)
-            # RS       = 10.000 penduduk per 1 RS
+            # RS       = 1000 penduduk per 1 tempat tidur
             # Puskesmas = 30.000 penduduk per 1 Puskesmas
             # ---------------------------------------------
 
@@ -2010,6 +2010,7 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
 
                 jenis_fasilitas VARCHAR(50) NOT NULL,
                 rasio_penduduk INT NOT NULL,
+                satuan_target VARCHAR(50),
 
                 UNIQUE KEY uk_jenis_ketersediaan
                     (jenis_fasilitas)
@@ -2149,6 +2150,7 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
 
                 jumlah_penduduk INT,
                 jumlah_rs_aktual INT,
+                jumlah_tempat_tidur_rs_aktual INT,
                 jumlah_puskesmas_aktual INT,
 
                 sumber_database VARCHAR(255),
@@ -2191,6 +2193,12 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
             },
             "dim_kesehatan_puskesmas": {
                 "id_kabupaten_kota": "VARCHAR(20)",
+            },
+            "dim_kesehatan_ketersediaan_fasilitas": {
+                "satuan_target": "VARCHAR(50)",
+            },
+            "fact_kesehatan_ketersediaan_fasilitas": {
+                "jumlah_tempat_tidur_rs_aktual": "INT",
             },
             "fact_kesehatan_kasus_penyakit": {
                 "tanggal_keluar": "DATE",
@@ -2592,13 +2600,15 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
             f"""
             INSERT INTO `{dwh_db}`.`dim_kesehatan_ketersediaan_fasilitas`
             (
-                jenis_fasilitas, rasio_penduduk
+                jenis_fasilitas, rasio_penduduk, satuan_target
             )
             VALUES
-                ('Rumah Sakit', 10),
-                ('Puskesmas',   30)
+                ('Rumah Sakit', 1000, 'Tempat Tidur'),
+                ('Puskesmas',   30000, 'Unit')
             ON DUPLICATE KEY UPDATE
-                rasio_penduduk = VALUES(rasio_penduduk);
+                jenis_fasilitas = VALUES(jenis_fasilitas),
+                rasio_penduduk = VALUES(rasio_penduduk),
+                satuan_target   = VALUES(satuan_target);
             """,
         ]
 
@@ -2851,8 +2861,8 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
             # FACT KETERSEDIAAN FASILITAS
             # grain: wilayah x waktu (snapshot per ETL date)
             #
-            # jumlah_penduduk   -> COUNT(DISTINCT nik) per kab/kota
-            #                      dari data kependudukan (dukcapil)
+            # jumlah_penduduk   -> COUNT(DISTINCT nik) per wilayah_kesehatan_key
+            #                      (mapping kab/kota dukcapil ke dim_kesehatan_wilayah)
             # jumlah_rs_aktual  -> COUNT(DISTINCT id_rs) per kab/kota
             #                      dari stg_kesehatan_rs
             # jumlah_puskesmas  -> COUNT(DISTINCT id_puskesmas) per kab/kota
@@ -2863,7 +2873,8 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
             INSERT INTO `{dwh_db}`.`fact_kesehatan_ketersediaan_fasilitas`
             (
                 wilayah_kesehatan_key, waktu_key,
-                jumlah_penduduk, jumlah_rs_aktual, jumlah_puskesmas_aktual,
+                jumlah_penduduk, jumlah_rs_aktual,
+                jumlah_tempat_tidur_rs_aktual, jumlah_puskesmas_aktual,
                 sumber_database, waktu_load
             )
 
@@ -2873,17 +2884,19 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
                     AS waktu_key,
                 COALESCE(pd.jumlah_penduduk,    0) AS jumlah_penduduk,
                 COALESCE(rs.jumlah_rs,          0) AS jumlah_rs_aktual,
+                COALESCE(tt.jumlah_tempat_tidur, 0)
+                    AS jumlah_tempat_tidur_rs_aktual,
                 COALESCE(pk.jumlah_puskesmas,   0) AS jumlah_puskesmas_aktual,
                 w.sumber_database,
                 NOW()
 
             FROM `{dwh_db}`.`dim_kesehatan_wilayah` w
 
-            -- Jumlah penduduk per kab/kota dari pipeline dukcapil
+            -- Jumlah penduduk per wilayah_kesehatan_key dari pipeline dukcapil
             LEFT JOIN
             (
                 SELECT
-                    sk.id_kabupaten_kota,
+                    w2.wilayah_kesehatan_key,
                     COUNT(DISTINCT sp.nik) AS jumlah_penduduk
                 FROM `{staging_db}`.`stg_dukcapil_penduduk` AS sp
                 JOIN `{staging_db}`.`stg_dukcapil_alamat` AS sa
@@ -2892,9 +2905,11 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
                     ON sa.id_desa = sd.id_desa
                 JOIN `{staging_db}`.`stg_dukcapil_kecamatan` AS sk
                     ON sd.id_kecamatan = sk.id_kecamatan
-                GROUP BY sk.id_kabupaten_kota
+                JOIN `{dwh_db}`.`dim_kesehatan_wilayah` w2
+                    ON TRIM(sk.id_kabupaten_kota) = TRIM(w2.id_kabupaten_kota)
+                GROUP BY w2.wilayah_kesehatan_key
             ) pd
-                ON pd.id_kabupaten_kota = w.id_kabupaten_kota
+                ON pd.wilayah_kesehatan_key = w.wilayah_kesehatan_key
 
             -- Jumlah RS aktual per kab/kota
             LEFT JOIN
@@ -2906,6 +2921,19 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
                 GROUP BY id_kabupaten_kota
             ) rs
                 ON rs.id_kabupaten_kota = w.id_kabupaten_kota
+
+            LEFT JOIN
+            (
+                SELECT
+                    r.id_kabupaten_kota,
+                    SUM(f.jumlah) AS jumlah_tempat_tidur
+                FROM `{staging_db}`.`stg_kesehatan_fasilitas_rs` f
+                JOIN `{staging_db}`.`stg_kesehatan_rs` r
+                    ON f.id_rs = r.id_rs
+                WHERE f.id_jenis_fasilitas = 'JFR001'
+                GROUP BY r.id_kabupaten_kota
+            ) tt
+                ON tt.id_kabupaten_kota = w.id_kabupaten_kota
 
             -- Jumlah puskesmas aktual per kab/kota
             LEFT JOIN
@@ -2919,9 +2947,11 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
                 ON pk.id_kabupaten_kota = w.id_kabupaten_kota
 
             ON DUPLICATE KEY UPDATE
-                jumlah_penduduk         = VALUES(jumlah_penduduk),
-                jumlah_rs_aktual        = VALUES(jumlah_rs_aktual),
-                jumlah_puskesmas_aktual = VALUES(jumlah_puskesmas_aktual),
+                jumlah_penduduk             = VALUES(jumlah_penduduk),
+                jumlah_rs_aktual            = VALUES(jumlah_rs_aktual),
+                jumlah_tempat_tidur_rs_aktual =
+                    VALUES(jumlah_tempat_tidur_rs_aktual),
+                jumlah_puskesmas_aktual     = VALUES(jumlah_puskesmas_aktual),
                 sumber_database         = VALUES(sumber_database),
                 waktu_load              = VALUES(waktu_load);
             """,

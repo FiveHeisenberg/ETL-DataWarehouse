@@ -40,7 +40,7 @@ PIPELINE_TASKS = [
     {
         "name": "dukcapil",
         "create_tasks": create_dukcapil_tasks,
-        "api_base_url": "http://192.168.222.152:8010/api",
+        "api_base_url": "http://192.168.222.15:8010/api",
     },
     # {
     #     "name": "disnaker",
@@ -65,12 +65,12 @@ PIPELINE_TASKS = [
     {
         'name': 'kesehatan',
         "create_tasks": create_kesehatan_tasks,
-        'api_base_url': "http://192.168.222.152:8011/api/kemenkes",
+        'api_base_url': "http://192.168.222.15:8011/api/kemenkes",
     },
     {
         'name': 'pangan',
         "create_tasks": create_pangan_tasks,
-        'api_base_url': "http://192.168.222.152:8012/api/pangan",
+        'api_base_url': "http://192.168.222.15:8012/api/pangan",
     }
         
     # Contoh source baru dengan IP berbeda:
