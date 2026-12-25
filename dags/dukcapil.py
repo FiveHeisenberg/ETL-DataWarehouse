@@ -8,6 +8,120 @@ import requests
 from airflow.sdk import task
 
 
+def _align_existing_tables_collation(
+    execute_sql,
+    get_mysql_hook,
+    dwh_db,
+    table_names,
+    target_collation="utf8mb4_general_ci",
+):
+    hook = get_mysql_hook()
+    conn = hook.get_conn()
+    cursor = conn.cursor()
+    plans = []
+
+    try:
+        for table_name in table_names:
+            cursor.execute(
+                """
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = %s
+                  AND table_name = %s
+                """,
+                (dwh_db, table_name),
+            )
+            if not cursor.fetchone()[0]:
+                continue
+
+            cursor.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = %s
+                  AND table_name = %s
+                  AND collation_name IS NOT NULL
+                  AND collation_name <> %s
+                """,
+                (dwh_db, table_name, target_collation),
+            )
+            old_collation_columns = {
+                row[0] for row in cursor.fetchall()
+            }
+            if not old_collation_columns:
+                continue
+
+            cursor.execute(
+                """
+                SELECT index_name, non_unique, column_name,
+                       seq_in_index, sub_part
+                FROM information_schema.statistics
+                WHERE table_schema = %s
+                  AND table_name = %s
+                  AND index_name <> 'PRIMARY'
+                ORDER BY index_name, seq_in_index
+                """,
+                (dwh_db, table_name),
+            )
+            affected_indexes = {}
+            for (
+                index_name,
+                non_unique,
+                column_name,
+                seq_in_index,
+                sub_part,
+            ) in cursor.fetchall():
+                if column_name not in old_collation_columns:
+                    continue
+                entry = affected_indexes.setdefault(
+                    index_name,
+                    {"unique": not bool(non_unique), "columns": []},
+                )
+                entry["columns"].append(
+                    (seq_in_index, column_name, sub_part)
+                )
+
+            drop_statements = [
+                f"ALTER TABLE `{dwh_db}`.`{table_name}` "
+                f"DROP INDEX `{index_name}`;"
+                for index_name in affected_indexes
+            ]
+            convert_statement = (
+                f"ALTER TABLE `{dwh_db}`.`{table_name}` "
+                f"CONVERT TO CHARACTER SET utf8mb4 "
+                f"COLLATE {target_collation};"
+            )
+            restore_statements = []
+            for index_name, meta in affected_indexes.items():
+                columns_sql = ", ".join(
+                    f"`{column_name}`"
+                    + (f"({sub_part})" if sub_part else "")
+                    for _, column_name, sub_part
+                    in sorted(meta["columns"])
+                )
+                index_kind = (
+                    "UNIQUE INDEX" if meta["unique"] else "INDEX"
+                )
+                restore_statements.append(
+                    f"ALTER TABLE `{dwh_db}`.`{table_name}` "
+                    f"ADD {index_kind} `{index_name}` ({columns_sql});"
+                )
+
+            plans.append(
+                (drop_statements, convert_statement, restore_statements)
+            )
+    finally:
+        cursor.close()
+        conn.close()
+
+    for drop_statements, convert_statement, restore_statements in plans:
+        try:
+            execute_sql(drop_statements + [convert_statement])
+        finally:
+            if restore_statements:
+                execute_sql(restore_statements)
+
+
 # ============================================================
 # KONFIGURASI DOMAIN PENDUDUK
 # ============================================================
@@ -134,7 +248,7 @@ def create_dukcapil_tasks(
                         `waktu_ekstraksi` DATETIME
                     )
                     CHARACTER SET utf8mb4
-                    COLLATE utf8mb4_0900_ai_ci;
+                    COLLATE utf8mb4_general_ci;
                     """
                 )
 
@@ -225,7 +339,7 @@ def create_dukcapil_tasks(
         align_collation = f"""
         ALTER DATABASE `{staging_db}`
         CHARACTER SET utf8mb4
-        COLLATE utf8mb4_0900_ai_ci;
+        COLLATE utf8mb4_general_ci;
         """
 
         transformations = [
@@ -241,8 +355,16 @@ def create_dukcapil_tasks(
 
             f"""
             CREATE TABLE `{staging_db}`.`_load_stg_dukcapil_agama`
-            AS
+            (
+                id_agama VARCHAR(500),
+                nama_agama VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO `{staging_db}`.`_load_stg_dukcapil_agama`
             SELECT DISTINCT
                 TRIM(id_agama) AS id_agama,
                 TRIM(nama_agama) AS nama_agama,
@@ -268,8 +390,16 @@ def create_dukcapil_tasks(
 
             f"""
             CREATE TABLE `{staging_db}`.`_load_stg_dukcapil_provinsi`
-            AS
+            (
+                id_provinsi VARCHAR(500),
+                nama_provinsi VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO `{staging_db}`.`_load_stg_dukcapil_provinsi`
             SELECT DISTINCT
 
                 TRIM(id_provinsi)
@@ -301,8 +431,19 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_kabupaten_kota`
-            AS
+            (
+                id_kabupaten_kota VARCHAR(500),
+                id_provinsi VARCHAR(500),
+                nama_kabupaten_kota VARCHAR(500),
+                luas_wilayah VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_kabupaten_kota`
             SELECT DISTINCT
 
                 TRIM(id_kabupaten_kota)
@@ -342,8 +483,18 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_kecamatan`
-            AS
+            (
+                id_kecamatan VARCHAR(500),
+                id_kabupaten_kota VARCHAR(500),
+                nama_kecamatan VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_kecamatan`
             SELECT DISTINCT
 
                 TRIM(id_kecamatan)
@@ -378,8 +529,18 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_desa`
-            AS
+            (
+                id_desa VARCHAR(500),
+                id_kecamatan VARCHAR(500),
+                nama_desa VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_desa`
             SELECT DISTINCT
 
                 TRIM(id_desa)
@@ -414,8 +575,19 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_alamat`
-            AS
+            (
+                id_alamat VARCHAR(500),
+                id_desa VARCHAR(500),
+                jalan VARCHAR(500),
+                kode_pos VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_alamat`
             SELECT DISTINCT
 
                 TRIM(id_alamat)
@@ -455,8 +627,17 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_status_perkawinan`
-            AS
+            (
+                id_status_perkawinan VARCHAR(500),
+                status_perkawinan VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_status_perkawinan`
             SELECT DISTINCT
 
                 TRIM(id_status_perkawinan)
@@ -487,8 +668,17 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_status_penduduk`
-            AS
+            (
+                id_status_penduduk VARCHAR(500),
+                status_penduduk VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_status_penduduk`
             SELECT DISTINCT
 
                 TRIM(id_status_penduduk)
@@ -519,8 +709,19 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_kartu_keluarga`
-            AS
+            (
+                id_kk VARCHAR(500),
+                no_kk VARCHAR(500),
+                nik_kepala_keluarga VARCHAR(500),
+                tanggal_terbit VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_kartu_keluarga`
             SELECT DISTINCT
 
                 TRIM(id_kk)
@@ -579,8 +780,26 @@ def create_dukcapil_tasks(
             f"""
             CREATE TABLE
             `{staging_db}`.`_load_stg_dukcapil_penduduk`
-            AS
+            (
+                nik VARCHAR(500),
+                nama_lengkap VARCHAR(500),
+                tempat_lahir VARCHAR(500),
+                tanggal_lahir VARCHAR(500),
+                jenis_kelamin VARCHAR(500),
+                id_agama VARCHAR(500),
+                id_alamat VARCHAR(500),
+                id_status_perkawinan VARCHAR(500),
+                kewarganegaraan VARCHAR(500),
+                id_status_penduduk VARCHAR(500),
+                id_kk VARCHAR(500),
+                sumber_database VARCHAR(100),
+                waktu_ekstraksi DATETIME
+            );
+            """,
 
+            f"""
+            INSERT INTO
+            `{staging_db}`.`_load_stg_dukcapil_penduduk`
             SELECT DISTINCT
 
                 REGEXP_REPLACE(
@@ -686,7 +905,10 @@ def create_dukcapil_tasks(
             staging_table = f"stg_dukcapil_{name}"
             transformations.extend([
                 f"""
-                CREATE TABLE IF NOT EXISTS `{staging_db}`.`{staging_table}`
+                DROP TABLE IF EXISTS `{staging_db}`.`{staging_table}`;
+                """,
+                f"""
+                CREATE TABLE `{staging_db}`.`{staging_table}`
                 LIKE `{staging_db}`.`{load_table}`;
                 """,
                 f"""
@@ -724,7 +946,7 @@ def create_dukcapil_tasks(
         align_collation = f"""
         ALTER DATABASE `{dwh_db}`
         CHARACTER SET utf8mb4
-        COLLATE utf8mb4_0900_ai_ci;
+        COLLATE utf8mb4_general_ci;
         """
 
         dim_tables = [
@@ -740,37 +962,13 @@ def create_dukcapil_tasks(
             "fact_dukcapil_penduduk",
         ]
 
-        convert_dim_tables = [align_collation]
-
-        hook = get_mysql_hook()
-        check_conn = hook.get_conn()
-        check_cursor = check_conn.cursor()
-
-        try:
-            for dim_table in dim_tables:
-                check_cursor.execute(
-                    """
-                    SELECT COUNT(*)
-                    FROM information_schema.tables
-                    WHERE table_schema = %s
-                    AND table_name = %s
-                    """,
-                    (dwh_db, dim_table),
-                )
-
-                if check_cursor.fetchone()[0]:
-                    convert_dim_tables.append(
-                        f"""
-                        ALTER TABLE `{dwh_db}`.`{dim_table}`
-                        CONVERT TO CHARACTER SET utf8mb4
-                        COLLATE utf8mb4_0900_ai_ci;
-                        """
-                    )
-        finally:
-            check_cursor.close()
-            check_conn.close()
-
-        execute_sql(convert_dim_tables)
+        execute_sql([align_collation])
+        _align_existing_tables_collation(
+            execute_sql,
+            get_mysql_hook,
+            dwh_db,
+            dim_tables,
+        )
 
         create_tables = [
 
@@ -967,7 +1165,7 @@ def create_dukcapil_tasks(
                 UNIQUE KEY uk_kabupaten_kota (id_kabupaten_kota)
             ) ENGINE=InnoDB
             DEFAULT CHARSET=utf8mb4
-            COLLATE=utf8mb4_0900_ai_ci;
+            COLLATE=utf8mb4_general_ci;
             """,
 
             # =================================================
@@ -1027,7 +1225,7 @@ def create_dukcapil_tasks(
                     (kabupaten_kota_key)
             ) ENGINE=InnoDB
             DEFAULT CHARSET=utf8mb4
-            COLLATE=utf8mb4_0900_ai_ci;
+            COLLATE=utf8mb4_general_ci;
             """,
 
             # =================================================

@@ -2698,7 +2698,8 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
                 ON c.id_penyakit = dpy.id_penyakit
 
             LEFT JOIN `{dwh_db}`.`dim_dukcapil_penduduk` dpd
-                ON c.nik = dpd.nik
+                ON c.nik COLLATE utf8mb4_general_ci
+                   = dpd.nik COLLATE utf8mb4_general_ci
 
             ON DUPLICATE KEY UPDATE
                 waktu_key         = VALUES(waktu_key),
@@ -2906,7 +2907,10 @@ FROM `{staging_db}`.`stg_kesehatan_reject`
                 JOIN `{staging_db}`.`stg_dukcapil_kecamatan` AS sk
                     ON sd.id_kecamatan = sk.id_kecamatan
                 JOIN `{dwh_db}`.`dim_kesehatan_wilayah` w2
-                    ON TRIM(sk.id_kabupaten_kota) = TRIM(w2.id_kabupaten_kota)
+                    ON TRIM(sk.id_kabupaten_kota)
+                       COLLATE utf8mb4_general_ci
+                       = TRIM(w2.id_kabupaten_kota)
+                         COLLATE utf8mb4_general_ci
                 GROUP BY w2.wilayah_kesehatan_key
             ) pd
                 ON pd.wilayah_kesehatan_key = w.wilayah_kesehatan_key
