@@ -43,16 +43,16 @@ from perencanaan import create_perencanaan_tasks
 
 
 PIPELINE_TASKS = [
-    {
-        "name": "dukcapil",
-        "create_tasks": create_dukcapil_tasks,
-        "api_base_url": "http://192.168.222.152:8010/api",
-    },
-    {
-        "name": "disnaker",
-        "create_tasks": create_disnaker_tasks,
-        "api_base_url": "http://192.168.222.122:8000/api",
-    },  
+    # {
+    #     "name": "dukcapil",
+    #     "create_tasks": create_dukcapil_tasks,
+    #     "api_base_url": "http://192.168.222.152:8010/api",
+    # },
+    # {
+    #     "name": "disnaker",
+    #     "create_tasks": create_disnaker_tasks,
+    #     "api_base_url": "http://192.168.222.122:8000/api",
+    # },  
     {
         "name": "dispenda",
         "create_tasks": create_dispenda_tasks,
@@ -63,36 +63,36 @@ PIPELINE_TASKS = [
         "create_tasks": create_sda_tasks,
         "api_base_url": "http://host.docker.internal:8002/api",
     },
-    {
-        "name": "pendidikan",
-        "create_tasks": create_pendidikan_tasks,
-        "api_base_url": "http://10.140.214.15:5000/api",
-    },
-    {
-        "name": "dinsos",
-        "create_tasks": create_dinsos_tasks,
-        "api_base_url": "http://192.168.222.205:8000/api",
-    },
-    {
-        'name': 'kesehatan',
-        "create_tasks": create_kesehatan_tasks,
-        'api_base_url': "http://192.168.222.152:8011/api/kemenkes",
-    },
-    {
-        'name': 'pangan',
-        "create_tasks": create_pangan_tasks,
-        'api_base_url': "http://192.168.222.152:8012/api/pangan",
-    },
-    {
-        "name": "infrastruktur",
-        "create_tasks": create_infrastruktur_tasks,
-        "api_base_url": "http://192.168.222.57:8000/api"
-    },
-    {
-        "name": "ketangguhanbencana",
-        "create_tasks": create_ketangguhanbencana_tasks,
-        "api_base_url": "http://192.168.222.57:8000/api",
-    },
+    # {
+    #     "name": "pendidikan",
+    #     "create_tasks": create_pendidikan_tasks,
+    #     "api_base_url": "http://10.140.214.15:5000/api",
+    # },
+    # {
+    #     "name": "dinsos",
+    #     "create_tasks": create_dinsos_tasks,
+    #     "api_base_url": "http://192.168.222.205:8000/api",
+    # },
+    # {
+    #     'name': 'kesehatan',
+    #     "create_tasks": create_kesehatan_tasks,
+    #     'api_base_url': "http://192.168.222.152:8011/api/kemenkes",
+    # },
+    # {
+    #     'name': 'pangan',
+    #     "create_tasks": create_pangan_tasks,
+    #     'api_base_url': "http://192.168.222.152:8012/api/pangan",
+    # },
+    # {
+    #     "name": "infrastruktur",
+    #     "create_tasks": create_infrastruktur_tasks,
+    #     "api_base_url": "http://192.168.222.57:8000/api"
+    # },
+    # {
+    #     "name": "ketangguhanbencana",
+    #     "create_tasks": create_ketangguhanbencana_tasks,
+    #     "api_base_url": "http://192.168.222.57:8000/api",
+    # },
     {
         "name": "perencanaan",
         "create_tasks": create_perencanaan_tasks,
