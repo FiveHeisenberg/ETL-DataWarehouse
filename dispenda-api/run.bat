@@ -52,7 +52,7 @@ echo Press CTRL+C to stop
 echo.
 
 REM Start server (without reload to avoid watching root directory)
-python -m uvicorn main:app --host 127.0.0.1 --port 8001
+python -m uvicorn main:app --host 0.0.0.0 --port 8001
 
 REM Keep window open if error
 if errorlevel 1 (
