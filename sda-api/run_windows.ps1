@@ -12,28 +12,18 @@ if (-not (Test-Path ".venv")) {
 .\.venv\Scripts\Activate.ps1
 
 # Install dependencies
-Write-Host "Installing dependencies..."
-pip install -q -r requirements.txt
+pip install -r requirements.txt
 
 # Set environment variables
 $env:SDA_DB_HOST="127.0.0.1"
 $env:SDA_DB_PORT="3306"
 $env:SDA_DB_USER="root"
-$env:SDA_DB_PASSWORD=""  # GANTI DENGAN PASSWORD KAMU (jika ada)
+$env:SDA_DB_PASSWORD=""
 $env:SDA_DB_NAME="db_sda_lingkungan"
 
-# Display info
-Write-Host ""
-Write-Host "================================"
-Write-Host "SDA Lingkungan API Server Starting"
-Write-Host "================================"
-Write-Host ""
-Write-Host "API URL:  http://localhost:8002"
-Write-Host "Swagger:  http://localhost:8002/docs"
-Write-Host "Health:   http://localhost:8002/health"
-Write-Host ""
-Write-Host "Press CTRL+C to stop"
+# Run the API server
+Write-Host "Starting SDA Lingkungan API Server on http://0.0.0.0:8002"
+Write-Host "Swagger Docs: http://localhost:8002/docs"
 Write-Host ""
 
-# Run the API server (use 127.0.0.1 so logs show localhost)
-python -m uvicorn main:app --host 127.0.0.1 --port 8002
+uvicorn main:app --host 0.0.0.0 --port 8002

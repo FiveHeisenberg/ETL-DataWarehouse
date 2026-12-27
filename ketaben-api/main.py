@@ -8,25 +8,24 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pymysql.cursors import DictCursor
 
-DB_HOST=os.getenv('DISNAKER_DB_HOST','127.0.0.1')
-DB_PORT=int(os.getenv('DISNAKER_DB_PORT','3306'))
-DB_USER=os.getenv('DISNAKER_DB_USER','root')
-DB_PASSWORD=os.getenv('DISNAKER_DB_PASSWORD','')
-DB_NAME=os.getenv('DISNAKER_DB_NAME','db_disnaker')
+DB_HOST=os.getenv('KETABEN_DB_HOST','127.0.0.1')
+DB_PORT=int(os.getenv('KETABEN_DB_PORT','3306'))
+DB_USER=os.getenv('KETABEN_DB_USER','root')
+DB_PASSWORD=os.getenv('KETABEN_DB_PASSWORD','')
+DB_NAME=os.getenv('KETABEN_DB_NAME','db_ketaben')
 PAGE_SIZE_DEFAULT=100
 PAGE_SIZE_MAX=1000
 
 TABLES={
- 'kasus-hi':'tb_kasus_hi',
- 'lowongan':'tb_lowongan',
- 'pelatihan-blk':'tb_pelatihan_blk',
- 'penduduk-pencaker':'tb_penduduk_pencaker',
- 'penempatan':'tb_penempatan',
- 'perusahaan':'tb_perusahaan',
- 'peserta-pelatihan':'tb_peserta_pelatihan',
+ 'bencana':'tb_bencana',
+ 'korban-bencana':'tb_korban_bencana',
+ 'kerusakan-bencana':'tb_kerusakan_bencana',
+ 'bantuan':'tb_bantuan',
+ 'rehabilitasi':'tb_rehabilitasi',
+ 'rekonstruksi':'tb_rekonstruksi',
 }
 
-app=FastAPI(title='REST API db_disnaker',description='REST API read-only untuk ETL/Airflow.',version='1.0.0')
+app=FastAPI(title='REST API db_ketaben',description='REST API read-only untuk ETL/Airflow - Ketangguhan Bencana.',version='1.0.0')
 app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_credentials=False,allow_methods=['GET'],allow_headers=['*'])
 
 def get_connection():
@@ -41,7 +40,7 @@ def json_safe(v:Any)->Any:
 def rows_to_json(rows): return [{k:json_safe(v) for k,v in r.items()} for r in rows]
 
 @app.get('/',tags=['Health'])
-def root(): return {'success':True,'service':'REST API db_disnaker','version':app.version,'docs':'/docs'}
+def root(): return {'success':True,'service':'REST API db_ketaben','version':app.version,'docs':'/docs'}
 
 @app.get('/health',tags=['Health'])
 def health():

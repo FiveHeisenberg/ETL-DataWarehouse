@@ -1,35 +1,19 @@
 @echo off
-REM ========================================
-REM SDA Lingkungan API - Start Script
-REM ========================================
+REM Batch script untuk menjalankan SDA Lingkungan API di Windows
+REM 1. Asumsikan db_sda_lingkungan sudah terestore di MySQL lokal
+REM 2. Ubah konfigurasi .env sesuai dengan password MySQL kamu
+REM 3. Jalankan script ini
 
-setlocal enabledelayedexpansion
-
-REM Get script directory
-set SCRIPT_DIR=%~dp0
-cd /d "%SCRIPT_DIR%"
-
-REM Check if Python installed
-python --version >nul 2>&1
-if errorlevel 1 (
-    echo ERROR: Python tidak ditemukan!
-    echo Silakan install Python dari https://www.python.org
-    pause
-    exit /b 1
-)
-
-REM Setup virtual environment if not exists
+REM Setup virtual environment
 if not exist ".venv" (
-    echo Creating virtual environment...
     python -m venv .venv
 )
 
 REM Activate virtual environment
 call .venv\Scripts\activate.bat
 
-REM Install/update requirements
-echo Installing dependencies...
-pip install -q -r requirements.txt
+REM Install dependencies
+pip install -r requirements.txt
 
 REM Set environment variables
 set SDA_DB_HOST=127.0.0.1
@@ -38,27 +22,9 @@ set SDA_DB_USER=root
 set SDA_DB_PASSWORD=
 set SDA_DB_NAME=db_sda_lingkungan
 
-REM Display info
-echo.
-echo ================================
-echo SDA Lingkungan API Server Starting
-echo ================================
-echo.
-echo API URL:  http://localhost:8002
-echo Swagger:  http://localhost:8002/docs
-echo Health:   http://localhost:8002/health
-echo.
-echo Press CTRL+C to stop
+REM Run the API server
+echo Starting SDA Lingkungan API Server on http://0.0.0.0:8002
+echo Swagger Docs: http://localhost:8002/docs
 echo.
 
-REM Start server (without reload to avoid watching root directory)
-python -m uvicorn main:app --host 127.0.0.1 --port 8002
-
-REM Keep window open if error
-if errorlevel 1 (
-    echo.
-    echo ERROR: Failed to start server
-    pause
-)
-
-endlocal
+uvicorn main:app --host 0.0.0.0 --port 8002

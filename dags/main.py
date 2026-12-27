@@ -31,36 +31,74 @@ DWH_DB = "dwh"
 from dukcapil import create_dukcapil_tasks
 from disnaker import create_disnaker_tasks
 from dispenda import create_dispenda_tasks
+from sda import create_sda_tasks
 from pendidikan import create_pendidikan_tasks
 from dinsos import create_dinsos_tasks
+from kesehatan import create_kesehatan_tasks
+from pangan import create_pangan_tasks
+from infrastruktur import create_infrastruktur_tasks
+from ketangguhanbencana import create_ketangguhanbencana_tasks
+from perencanaan import create_perencanaan_tasks
+
+
 
 PIPELINE_TASKS = [
     # {
     #     "name": "dukcapil",
     #     "create_tasks": create_dukcapil_tasks,
-    #     "api_base_url": "http://192.168.222.152:8000/api",
+    #     "api_base_url": "http://192.168.222.152:8010/api",
     # },
     # {
     #     "name": "disnaker",
     #     "create_tasks": create_disnaker_tasks,
     #     "api_base_url": "http://192.168.222.122:8000/api",
-    # },
+    # },  
     {
         "name": "dispenda",
         "create_tasks": create_dispenda_tasks,
-        "api_base_url": "http://host.docker.internal:8000/api",
+        "api_base_url": "http://host.docker.internal:8001/api",
+    },
+    {
+        "name": "sda",
+        "create_tasks": create_sda_tasks,
+        "api_base_url": "http://host.docker.internal:8002/api",
     },
     # {
     #     "name": "pendidikan",
     #     "create_tasks": create_pendidikan_tasks,
-    #     "api_base_url": "http://192.168.222.180:5000/api",
+    #     "api_base_url": "http://10.140.214.15:5000/api",
     # },
     # {
     #     "name": "dinsos",
     #     "create_tasks": create_dinsos_tasks,
     #     "api_base_url": "http://192.168.222.205:8000/api",
     # },
-
+    # {
+    #     'name': 'kesehatan',
+    #     "create_tasks": create_kesehatan_tasks,
+    #     'api_base_url': "http://192.168.222.152:8011/api/kemenkes",
+    # },
+    # {
+    #     'name': 'pangan',
+    #     "create_tasks": create_pangan_tasks,
+    #     'api_base_url': "http://192.168.222.152:8012/api/pangan",
+    # },
+    # {
+    #     "name": "infrastruktur",
+    #     "create_tasks": create_infrastruktur_tasks,
+    #     "api_base_url": "http://192.168.222.57:8000/api"
+    # },
+    # {
+    #     "name": "ketangguhanbencana",
+    #     "create_tasks": create_ketangguhanbencana_tasks,
+    #     "api_base_url": "http://192.168.222.57:8000/api",
+    # },
+    {
+        "name": "perencanaan",
+        "create_tasks": create_perencanaan_tasks,
+        "api_base_url": "http://host.docker.internal:8003/api",
+    },
+        
     # Contoh source baru dengan IP berbeda:
     # {
     #     "name": "kependudukan",
@@ -79,23 +117,31 @@ def get_mysql_hook():
     return MySqlHook(mysql_conn_id=MYSQL_CONN_ID)
 
 
-def execute_sql(statements):
+def execute_sql(statements, params=None):
     """
     Menjalankan sekumpulan SQL dalam satu koneksi.
+    statements: list of SQL strings
+    params: optional list of parameter tuples for parameterized queries (same length as statements)
     """
     hook = get_mysql_hook()
     conn = hook.get_conn()
     cursor = conn.cursor()
 
     try:
-        for statement in statements:
+        cursor.execute("SET SESSION sql_require_primary_key = 0")
+        for i, statement in enumerate(statements):
             if statement.strip():
-                cursor.execute(statement)
+                logging.info(f"Executing SQL statement {i+1}/{len(statements)}: {statement[:100]}...")
+                if params and i < len(params) and params[i] is not None:
+                    cursor.execute(statement, params[i])
+                else:
+                    cursor.execute(statement)
 
         conn.commit()
 
-    except Exception:
+    except Exception as e:
         conn.rollback()
+        logging.error(f"Failed at statement {i+1}: {statement[:500]}")
         raise
 
     finally:
@@ -199,9 +245,11 @@ def etl_dukcapil_to_dwh():
     # ========================================================
     # DATA SOURCE PIPELINES
     #
-    # Setelah t_dwh selesai, pipeline bercabang ke tiap source.
-    # - Dispenda (dict): t_dwh >> t_extract, lalu paralel
-    # - Tim lain (task): t_dwh >> t_extract (return task pertama)
+    # Pipeline dieksekusi SEKUENSIAL antar-modul:
+    # t_dwh >> extract_1 >> transform_1 >> load_1
+    #                >> extract_2 >> transform_2 >> load_2
+    #                ...
+    # Ini memastikan tidak ada beban koneksi DB bersamaan.
     # ========================================================
 
     shared_kwargs = dict(
@@ -212,7 +260,15 @@ def etl_dukcapil_to_dwh():
         dwh_db=DWH_DB,
     )
 
+    ACTIVE_PIPELINES = ["dispenda", "sda", "perencanaan"]
+
+    prev_load = t_dwh
+
     for source in PIPELINE_TASKS:
+
+        if source["name"] not in ACTIVE_PIPELINES:
+            logging.info("Skip pipeline %s (not in ACTIVE_PIPELINES)", source["name"])
+            continue
 
         logging.info(
             "Membuat pipeline untuk source %s...",
@@ -241,11 +297,14 @@ def etl_dukcapil_to_dwh():
             t_transform = hasil_task["transform_staging"]
             t_load = hasil_task["load_to_dwh"]
 
-            t_dwh >> t_extract
-            [t_extract, t_dwh] >> t_transform
+            prev_load >> t_extract
+            t_extract >> t_transform
             t_transform >> t_load
+
+            prev_load = t_load
         else:
-            t_dwh >> hasil_task
+            prev_load >> hasil_task
+            prev_load = hasil_task
 
 
 etl_dukcapil_to_dwh()
