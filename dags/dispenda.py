@@ -664,6 +664,7 @@ def create_dispenda_tasks(
                     WHEN STR_TO_DATE(tanggal_bayar, '%Y-%m-%d') IS NOT NULL
                         AND STR_TO_DATE(tanggal_bayar, '%Y-%m-%d') <= CURDATE()
                         AND STR_TO_DATE(tanggal_bayar, '%Y-%m-%d') >= '1900-01-01'
+                        AND STR_TO_DATE(tanggal_bayar, '%Y-%m-%d') > '2000-01-01'
                     THEN STR_TO_DATE(tanggal_bayar, '%Y-%m-%d')
                     -- Fallback: gunakan waktu_ekstraksi (tanggal ETL run) jika tanggal_bayar NULL/invalid
                     ELSE DATE(COALESCE(waktu_ekstraksi, NOW()))
