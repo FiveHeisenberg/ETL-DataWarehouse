@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import logging
 import math
@@ -665,7 +665,8 @@ def create_dispenda_tasks(
                         AND STR_TO_DATE(tanggal_bayar, '%Y-%m-%d') <= CURDATE()
                         AND STR_TO_DATE(tanggal_bayar, '%Y-%m-%d') >= '1900-01-01'
                     THEN STR_TO_DATE(tanggal_bayar, '%Y-%m-%d')
-                    ELSE NULL
+                    -- Fallback: gunakan waktu_ekstraksi (tanggal ETL run) jika tanggal_bayar NULL/invalid
+                    ELSE DATE(COALESCE(waktu_ekstraksi, NOW()))
                 END AS tanggal_bayar,
 
                 CAST(
@@ -693,12 +694,13 @@ def create_dispenda_tasks(
                 AND TRIM(id_pembayaran) <> ''
                 AND id_tagihan IS NOT NULL
                 AND TRIM(id_tagihan) <> ''
-                AND tanggal_bayar IS NOT NULL
-                AND tanggal_bayar <> '0000-00-00'
+                -- tanggal_bayar sekarang handled via fallback, tidak perlu filter NOT NULL
                 AND jumlah_bayar IS NOT NULL
                 AND CAST(jumlah_bayar AS UNSIGNED) > 0;
             """)
             conn.commit()
+
+            logging.info("Transform: stg_dispenda_pembayaran selesai (dengan fallback tanggal_bayar).")
 
             # =================================================
             # METODE BAYAR (Simplified - skip complex transform)
