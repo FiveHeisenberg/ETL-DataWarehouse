@@ -28,16 +28,16 @@ DWH_DB = "dwh"
 #    beserta api_base_url source masing-masing
 # ============================================================
 
-from dukcapil import create_dukcapil_tasks
-from disnaker import create_disnaker_tasks
+# from dukcapil import create_dukcapil_tasks
+# from disnaker import create_disnaker_tasks
 from dispenda import create_dispenda_tasks
 from sda import create_sda_tasks
-from pendidikan import create_pendidikan_tasks
-from dinsos import create_dinsos_tasks
-from kesehatan import create_kesehatan_tasks
-from pangan import create_pangan_tasks
-from infrastruktur import create_infrastruktur_tasks
-from ketangguhanbencana import create_ketangguhanbencana_tasks
+# from pendidikan import create_pendidikan_tasks
+# from dinsos import create_dinsos_tasks
+# from kesehatan import create_kesehatan_tasks
+# from pangan import create_pangan_tasks
+# from infrastruktur import create_infrastruktur_tasks
+# from ketangguhanbencana import create_ketangguhanbencana_tasks
 from perencanaan import create_perencanaan_tasks
 
 
