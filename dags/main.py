@@ -30,18 +30,30 @@ DWH_DB = "dwh"
 
 from dukcapil import create_dukcapil_tasks
 from dinsos import create_dinsos_tasks
+from pariwisata import create_pariwisata_tasks
+from fiskal import create_fiskal_tasks
 
 PIPELINE_TASKS = [
     {
-        "name": "dukcapil",
+    "name": "dukcapil",
         "create_tasks": create_dukcapil_tasks,
         "api_base_url": "http://192.168.222.152:8000/api",
     },
     {
         "name": "dinsos",
         "create_tasks": create_dinsos_tasks,
-        "api_base_url": "http://192.168.222.205:8000/api",
+       "api_base_url": "http://192.168.222.34:8000",
+     },
+    {
+        "name": "pariwisata",
+        "create_tasks": create_pariwisata_tasks,
+        "api_base_url": "http://192.168.222.34:8000",
     },
+    {
+        "name": "fiskal",
+        "create_tasks": create_fiskal_tasks,
+        "api_base_url": "http://192.168.222.34:8000",
+   },
 ]
 
 
