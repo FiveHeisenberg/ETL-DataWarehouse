@@ -1390,11 +1390,6 @@ def create_dispenda_tasks(
     t_transform = transform_staging()
     t_load = load_to_dwh()
 
-    # WIRING
-    t_extract = extract_to_raw()
-    t_transform = transform_staging()
-    t_load = load_to_dwh()
-
     t_extract >> t_transform >> t_load
 
     return t_load
